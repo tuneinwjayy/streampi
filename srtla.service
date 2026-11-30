@@ -1,0 +1,13 @@
+[Unit]
+Description=SRTLA Sender
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=@HOME@/srtla.sh
+Restart=always
+RestartSec=5
+User=@USER@
+
+[Install]
+WantedBy=multi-user.target

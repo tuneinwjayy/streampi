@@ -1,0 +1,12 @@
+[Unit]
+Description=StreamPi Auto Updater
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/update.sh
+Type=oneshot
+User=root
+
+[Install]
+WantedBy=multi-user.target

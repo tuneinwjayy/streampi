@@ -1,0 +1,13 @@
+[Unit]
+Description=StreamPi Web App
+After=network.target
+
+[Service]
+Environment=STREAMPI_HOME=@HOME@
+ExecStart=/usr/bin/python3 /usr/local/bin/streampi-api.py
+Restart=always
+RestartSec=5
+User=@USER@
+
+[Install]
+WantedBy=multi-user.target

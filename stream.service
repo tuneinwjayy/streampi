@@ -1,0 +1,13 @@
+[Unit]
+Description=IRL Stream
+After=srtla.service mediamtx.service
+Wants=srtla.service
+
+[Service]
+ExecStart=@HOME@/stream.sh
+Restart=always
+RestartSec=2
+User=@USER@
+
+[Install]
+WantedBy=multi-user.target

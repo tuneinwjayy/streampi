@@ -1,0 +1,12 @@
+[Unit]
+Description=Stream Thumbnail Grabber
+After=stream.service
+
+[Service]
+ExecStart=/usr/local/bin/thumbnail-grabber.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+

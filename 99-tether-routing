@@ -1,0 +1,27 @@
+#!/bin/bash
+# NetworkManager dispatcher: send traffic that originates from the USB tether (eth1)
+# out of eth1, so bonded SRTLA links stay independent of the WiFi default route.
+IFACE="$1"; ACTION="$2"
+[ "$IFACE" = "eth1" ] || exit 0
+
+clear_rules() {
+    while ip rule del table tether priority 100 2>/dev/null; do :; done
+    ip route flush table tether 2>/dev/null || true
+}
+
+case "$ACTION" in
+    up|dhcp4-change)
+        # NM exports IP4_ADDRESS_0="<addr>/<prefix> <gateway>"
+        IP="${IP4_ADDRESS_0%%/*}"
+        GW="${IP4_GATEWAY:-}"
+        [ -n "$GW" ] || GW="$(echo "$IP4_ADDRESS_0" | awk '{print $2}')"
+        [ -n "$IP" ] && [ -n "$GW" ] || exit 0
+        clear_rules
+        ip route add default via "$GW" dev eth1 table tether
+        ip rule add from "$IP" table tether priority 100
+        ;;
+    down|pre-down)
+        clear_rules
+        ;;
+esac
+exit 0

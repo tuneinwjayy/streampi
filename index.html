@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="StreamPi">
+<meta name="theme-color" content="#0a0a0f">
+<link rel="manifest" href="/manifest.json">
+<title>StreamPi</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.4.12/hls.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { background:#0a0a0f; color:#fff; font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',sans-serif; min-height:100vh; padding-bottom:20px; overflow-x:hidden; }
+
+  .bg-blob1 { position:fixed; width:400px; height:400px; border-radius:50%; background:radial-gradient(circle,rgba(255,60,60,0.25) 0%,transparent 70%); top:-150px; left:-100px; pointer-events:none; z-index:0; }
+  .bg-blob2 { position:fixed; width:350px; height:350px; border-radius:50%; background:radial-gradient(circle,rgba(80,60,255,0.15) 0%,transparent 70%); bottom:100px; right:-100px; pointer-events:none; z-index:0; }
+  .bg-blob3 { position:fixed; width:300px; height:300px; border-radius:50%; background:radial-gradient(circle,rgba(0,180,255,0.12) 0%,transparent 70%); bottom:300px; left:0; pointer-events:none; z-index:0; }
+
+  .header { padding:12px 20px 12px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; background:rgba(10,10,15,0.7); backdrop-filter:blur(30px); -webkit-backdrop-filter:blur(30px); border-bottom:1px solid rgba(255,255,255,0.06); }
+  .logo { display:flex; align-items:center; gap:10px; }
+  .logo-icon { width:34px; height:34px; border-radius:10px; overflow:hidden; }
+  .logo-icon img { width:100%; height:100%; object-fit:cover; }
+  .logo-text { font-size:19px; font-weight:700; color:#fff; letter-spacing:-0.3px; }
+  .live-pill { display:flex; align-items:center; gap:6px; padding:5px 12px; border-radius:20px; background:rgba(255,50,50,0.15); backdrop-filter:blur(20px); border:1px solid rgba(255,80,80,0.25); }
+  .live-pill.offline { background:rgba(255,255,255,0.06); border-color:rgba(255,255,255,0.1); }
+  .live-dot { width:6px; height:6px; background:#ff4444; border-radius:50%; box-shadow:0 0 8px #ff4444; animation:blink 1.5s infinite; }
+  .live-pill.offline .live-dot { background:#555; box-shadow:none; animation:none; }
+  .live-text { font-size:11px; font-weight:700; color:#ff6666; letter-spacing:0.5px; }
+  .live-pill.offline .live-text { color:#555; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .nav { display:flex; margin:12px 16px; border-radius:16px; background:rgba(255,255,255,0.07); backdrop-filter:blur(30px); -webkit-backdrop-filter:blur(30px); border:1px solid rgba(255,255,255,0.08); overflow:hidden; position:sticky; top:85px; z-index:99; }
+  .nav-btn { flex:1; padding:11px 4px; background:none; border:none; color:rgba(255,255,255,0.35); font-size:11px; font-weight:600; cursor:pointer; position:relative; transition:color 0.2s; white-space:nowrap; }
+  .nav-btn.active { color:#fff; }
+  .nav-btn.active::after { content:''; position:absolute; bottom:0; left:25%; right:25%; height:2px; background:rgba(255,255,255,0.5); border-radius:2px; }
+
+  .content { padding:16px; position:relative; z-index:10; }
+  .page { display:none; }
+  .page.active { display:block; }
+
+  .glass-card { background:rgba(255,255,255,0.06); backdrop-filter:blur(30px); -webkit-backdrop-filter:blur(30px); border:1px solid rgba(255,255,255,0.1); border-radius:24px; padding:18px; margin-bottom:12px; }
+  .glass-card.accent-red { background:rgba(255,50,50,0.08); border-color:rgba(255,80,80,0.18); }
+  .glass-card.accent-green { background:rgba(40,200,100,0.07); border-color:rgba(40,200,100,0.18); }
+
+  .card-label { font-size:11px; font-weight:600; color:rgba(255,255,255,0.3); text-transform:uppercase; letter-spacing:1px; margin-bottom:12px; }
+
+  .uptime-val { font-size:48px; font-weight:800; color:#fff; letter-spacing:-2px; line-height:1; }
+  .uptime-sub { font-size:12px; color:rgba(255,255,255,0.3); margin-top:6px; }
+
+  .stat-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .stat-item { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.07); border-radius:18px; padding:14px; }
+  .stat-label { font-size:10px; color:rgba(255,255,255,0.3); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:6px; }
+  .stat-value { font-size:16px; font-weight:700; color:#fff; }
+  .stat-value.good { color:#34d374; }
+  .stat-value.warn { color:#ffcc44; }
+  .stat-value.bad { color:#ff5555; }
+
+  .net-row { display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.05); }
+  .net-row:last-child { border-bottom:none; padding-bottom:0; }
+  .net-left { display:flex; align-items:center; gap:10px; }
+  .net-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .net-dot.on { background:#34d374; box-shadow:0 0 8px #34d37466; }
+  .net-dot.off { background:rgba(255,255,255,0.15); }
+  .net-name { font-size:14px; color:rgba(255,255,255,0.75); font-weight:500; }
+  .net-ip { font-size:12px; color:rgba(255,255,255,0.3); font-family:monospace; }
+
+  .mode-row { display:flex; align-items:center; gap:10px; }
+  .mode-dot { width:10px; height:10px; border-radius:50%; background:#34d374; box-shadow:0 0 10px #34d374; flex-shrink:0; }
+  .mode-text { font-size:13px; color:#34d374; font-weight:500; }
+
+  .btn { width:100%; padding:15px; border-radius:18px; border:none; font-size:14px; font-weight:600; cursor:pointer; transition:opacity 0.15s; margin-bottom:10px; backdrop-filter:blur(20px); }
+  .btn:active { opacity:0.6; }
+  .btn-start { background:rgba(40,200,100,0.12); border:1px solid rgba(40,200,100,0.25); color:#34d374; }
+  .btn-stop { background:rgba(255,60,60,0.12); border:1px solid rgba(255,80,80,0.25); color:#ff5555; }
+  .btn-ghost { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); color:rgba(255,255,255,0.7); }
+  .btn-apply { background:rgba(255,60,60,0.15); border:1px solid rgba(255,80,80,0.3); color:#ff6666; }
+  .btn-warn { background:rgba(255,160,40,0.12); border:1px solid rgba(255,160,40,0.25); color:#ffaa44; }
+  .btn-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+  .btn-row .btn { margin-bottom:0; }
+
+  .section-label { font-size:11px; font-weight:600; color:rgba(255,255,255,0.25); text-transform:uppercase; letter-spacing:1px; margin:16px 0 10px 2px; }
+
+  .res-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px; }
+  .res-btn { padding:15px; border-radius:16px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); color:rgba(255,255,255,0.4); font-size:14px; font-weight:600; cursor:pointer; transition:all 0.2s; }
+  .res-btn.selected { background:rgba(255,60,60,0.12); border-color:rgba(255,80,80,0.35); color:#ff6666; }
+
+  .br-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; }
+  .br-btn { padding:13px 6px; border-radius:14px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); color:rgba(255,255,255,0.4); font-size:12px; font-weight:600; cursor:pointer; transition:all 0.2s; }
+  .br-btn.selected { background:rgba(255,60,60,0.12); border-color:rgba(255,80,80,0.35); color:#ff6666; }
+
+  .input { width:100%; padding:14px 16px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:16px; color:#fff; font-size:15px; margin-bottom:10px; outline:none; }
+  .input::placeholder { color:rgba(255,255,255,0.2); }
+  .input:focus { border-color:rgba(255,80,80,0.4); }
+
+  .cfg-row { display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid rgba(255,255,255,0.05); }
+  .cfg-row:last-child { border-bottom:none; }
+  .cfg-key { font-size:13px; color:rgba(255,255,255,0.35); }
+  .cfg-val { font-size:13px; color:rgba(255,255,255,0.75); font-family:monospace; }
+
+  .log-box { background:rgba(0,0,0,0.4); border-radius:16px; padding:14px; font-family:monospace; font-size:11px; color:rgba(255,255,255,0.3); border:1px solid rgba(255,255,255,0.06); line-height:1.7; white-space:pre-wrap; word-break:break-all; max-height:320px; overflow-y:auto; }
+
+  .wifi-item { display:flex; align-items:center; justify-content:space-between; padding:12px; background:rgba(255,255,255,0.05); border-radius:14px; margin-bottom:8px; cursor:pointer; border:1px solid rgba(255,255,255,0.07); }
+  .wifi-item:active { opacity:0.6; }
+  .wifi-name { font-size:14px; font-weight:600; color:#fff; }
+  .wifi-meta { font-size:12px; color:rgba(255,255,255,0.3); margin-top:2px; }
+
+  .speed-result { background:rgba(255,255,255,0.05); border-radius:14px; padding:14px; margin-bottom:8px; border:1px solid rgba(255,255,255,0.07); }
+  .speed-label { font-size:12px; color:rgba(255,255,255,0.3); margin-bottom:6px; }
+  .speed-row { display:flex; justify-content:space-between; }
+  .speed-val.down { color:#44aaff; font-size:14px; font-weight:600; }
+  .speed-val.up { color:#34d374; font-size:14px; font-weight:600; }
+  .bonded { background:rgba(40,200,100,0.08); border:1px solid rgba(40,200,100,0.2); border-radius:14px; padding:14px; margin-top:8px; }
+  .bonded-title { font-size:12px; color:#34d374; font-weight:600; margin-bottom:6px; }
+
+  .loading { text-align:center; color:rgba(255,255,255,0.3); padding:20px; font-size:14px; }
+  .spinner { display:inline-block; width:18px; height:18px; border:2px solid rgba(255,255,255,0.1); border-top-color:#ff4444; border-radius:50%; animation:spin 0.8s linear infinite; margin-right:8px; vertical-align:middle; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  .toast { position:fixed; bottom:40px; left:50%; transform:translateX(-50%); background:rgba(30,30,40,0.9); backdrop-filter:blur(20px); color:white; padding:12px 22px; border-radius:20px; font-size:14px; font-weight:600; z-index:999; opacity:0; transition:opacity 0.3s; pointer-events:none; white-space:nowrap; border:1px solid rgba(255,255,255,0.1); }
+  .toast.show { opacity:1; }
+
+  .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); backdrop-filter:blur(10px); z-index:200; align-items:flex-end; }
+  .modal.show { display:flex; }
+  .modal-content { background:rgba(20,20,30,0.95); backdrop-filter:blur(40px); border-radius:28px 28px 0 0; padding:28px 20px; width:100%; border:1px solid rgba(255,255,255,0.1); border-bottom:none; }
+  .modal-title { font-size:18px; font-weight:700; margin-bottom:16px; }
+
+  .pin-screen { position:fixed; inset:0; background:#0a0a0f; z-index:600; display:flex; flex-direction:column; justify-content:center; padding:40px 24px; overflow:hidden; }
+  .pin-dots { display:flex; justify-content:center; gap:16px; margin:24px 0; }
+  .pin-dot { width:16px; height:16px; border-radius:50%; background:rgba(255,255,255,0.15); border:2px solid rgba(255,255,255,0.2); transition:all 0.2s; }
+  .pin-dot.filled { background:#ff4444; border-color:#ff4444; }
+  .pin-pad { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; max-width:280px; margin:0 auto; }
+  .pin-btn { padding:20px; border-radius:16px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.06); color:#fff; font-size:22px; font-weight:600; cursor:pointer; transition:all 0.1s; }
+  .pin-btn:active { background:rgba(255,255,255,0.15); transform:scale(0.95); }
+  .pin-btn.del { font-size:18px; }
+  .pin-error { color:#ff4444; text-align:center; font-size:13px; height:20px; margin-top:8px; }
+  .setup-screen { position:fixed; inset:0; background:#0a0a0f; z-index:500; display:flex; flex-direction:column; justify-content:center; padding:40px 24px; }
+  .setup-logo { width:72px; height:72px; border-radius:20px; overflow:hidden; margin:0 auto 16px; }
+  .setup-logo img { width:100%; height:100%; object-fit:cover; }
+  .setup-title { font-size:30px; font-weight:800; color:#fff; text-align:center; margin-bottom:6px; letter-spacing:-0.5px; }
+  .setup-sub { font-size:14px; color:rgba(255,255,255,0.3); text-align:center; margin-bottom:36px; }
+  .setup-label { font-size:11px; font-weight:600; color:rgba(255,255,255,0.3); text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+
+  .player-wrap { position:relative; width:100%; border-radius:24px; overflow:hidden; background:#000; aspect-ratio:16/9; }
+  .player-wrap video { width:100%; height:100%; display:block; object-fit:contain; }
+  .player-overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.6); border-radius:24px; }
+  .player-overlay-inner { text-align:center; }
+  .player-overlay-icon { font-size:32px; margin-bottom:8px; }
+  .player-overlay-text { font-size:13px; color:rgba(255,255,255,0.4); }
+
+  .slider-wrap { padding:8px 0 16px; }
+  .slider { -webkit-appearance:none; appearance:none; width:100%; height:4px; border-radius:2px; background:rgba(255,255,255,0.1); outline:none; }
+  .slider::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:24px; height:24px; border-radius:50%; background:#ff5555; cursor:pointer; box-shadow:0 0 10px rgba(255,80,80,0.5); }
+  .slider::-moz-range-thumb { width:24px; height:24px; border-radius:50%; background:#ff5555; cursor:pointer; border:none; }
+  .slider-val { text-align:center; font-size:28px; font-weight:800; color:#fff; letter-spacing:-1px; margin-bottom:4px; }
+  .slider-sub { text-align:center; font-size:11px; color:rgba(255,255,255,0.3); margin-bottom:12px; }
+</style>
+</head>
+<body>
+
+<div class="bg-blob1"></div>
+<div class="bg-blob2"></div>
+<div class="bg-blob3"></div>
+
+<div class="pin-screen" id="pinScreen">
+  <div class="setup-logo"><img src="/icon.png" alt="StreamPi"></div>
+  <div class="setup-title">StreamPi</div>
+  <div class="setup-sub">Enter your PIN to continue</div>
+  <div class="pin-dots">
+    <div class="pin-dot" id="pd0"></div>
+    <div class="pin-dot" id="pd1"></div>
+    <div class="pin-dot" id="pd2"></div>
+    <div class="pin-dot" id="pd3"></div>
+  </div>
+  <div class="pin-pad">
+    <button class="pin-btn" onclick="pinPress('1')">1</button>
+    <button class="pin-btn" onclick="pinPress('2')">2</button>
+    <button class="pin-btn" onclick="pinPress('3')">3</button>
+    <button class="pin-btn" onclick="pinPress('4')">4</button>
+    <button class="pin-btn" onclick="pinPress('5')">5</button>
+    <button class="pin-btn" onclick="pinPress('6')">6</button>
+    <button class="pin-btn" onclick="pinPress('7')">7</button>
+    <button class="pin-btn" onclick="pinPress('8')">8</button>
+    <button class="pin-btn" onclick="pinPress('9')">9</button>
+    <button class="pin-btn" onclick="pinPress('')"></button>
+    <button class="pin-btn" onclick="pinPress('0')">0</button>
+    <button class="pin-btn del" onclick="pinDel()">⌫</button>
+  </div>
+  <div class="pin-error" id="pinError"></div>
+</div>
+<div class="setup-screen" id="setupScreen" style="display:none">
+  <div class="setup-logo"><img src="/icon.png" alt="StreamPi"></div>
+  <div class="setup-title">StreamPi</div>
+  <div class="setup-sub">Enter your IRL Server details to get started</div>
+  <div class="setup-label">Stream Key</div>
+  <input class="input" type="text" id="setupStreamKey" placeholder="live/stream/your-key-here" autocomplete="off" autocorrect="off" autocapitalize="none">
+  <div class="setup-label">SRTLA Server</div>
+  <input class="input" type="text" id="setupSrtlaServer" placeholder="srt.ord.irl.ac" autocomplete="off">
+  <div class="setup-label">SRTLA Port</div>
+  <input class="input" type="text" id="setupSrtlaPort" placeholder="5000" value="5000" autocomplete="off">
+  <button class="btn btn-apply" onclick="saveSetup()">🚀 Save & Start Streaming</button>
+</div>
+
+<div class="header">
+  <div class="logo">
+    <div><img src="/icon-transparent.png" alt="StreamPi" style="height:55px;width:auto;"></div>
+  </div>
+  <div class="live-pill offline" id="livePill">
+    <div class="live-dot"></div>
+    <span class="live-text" id="liveText">OFFLINE</span>
+  </div>
+</div>
+
+<div class="nav">
+  <button class="nav-btn active" onclick="showPage('dashboard',event)">Dash</button>
+  <button class="nav-btn" onclick="showPage('controls',event)">Controls</button>
+  <button class="nav-btn" onclick="showPage('network',event)">Network</button>
+  <button class="nav-btn" onclick="showPage('settings',event)">Settings</button>
+  <button class="nav-btn" onclick="showPage('logs',event)">Logs</button>
+</div>
+
+<div class="content">
+
+  <div id="streamBanner" style="display:none;margin:0 0 12px 0;padding:14px 18px;border-radius:18px;background:rgba(255,50,50,0.15);border:1px solid rgba(255,80,80,0.3);color:#ff6666;font-weight:600;font-size:14px;text-align:center;">
+    🔴 Stream is DOWN
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="page active" id="page-dashboard">
+
+
+
+    <div class="glass-card accent-red">
+      <div class="card-label">Live Uptime</div>
+      <div class="uptime-val" id="uptime">--</div>
+      <div class="uptime-sub" id="uptimeSub"></div>
+    </div>
+
+    <div class="stat-grid" style="margin-bottom:12px">
+      <div class="stat-item">
+        <div class="stat-label">Stream</div>
+        <div class="stat-value" id="streamStatus">--</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">SRTLA</div>
+        <div class="stat-value" id="srtlaStatus">--</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Temperature</div>
+        <div class="stat-value" id="temp">--</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">CPU</div>
+        <div class="stat-value" id="cpu">--</div>
+      </div>
+    </div>
+
+    <div class="glass-card">
+      <div class="card-label">Connections</div>
+      <div class="net-row">
+        <div class="net-left">
+          <div class="net-dot" id="wifiDot"></div>
+          <span class="net-name">WiFi</span>
+        </div>
+        <span class="net-ip" id="wifiIp">--</span>
+      </div>
+      <div class="net-row">
+        <div class="net-left">
+          <div class="net-dot" id="tetherDot"></div>
+          <span class="net-name">Tether</span>
+        </div>
+        <span class="net-ip" id="tetherIp">--</span>
+      </div>
+    </div>
+
+    <div class="glass-card accent-green">
+      <div class="mode-row">
+        <div class="mode-dot"></div>
+        <div class="mode-text" id="modeInfo">--</div>
+      </div>
+    </div>
+    <div class="glass-card">
+      <div class="card-label">Device Info</div>
+      <div class="net-row">
+        <span class="net-name">Customer</span>
+        <span class="net-ip" id="customerName">--</span>
+      </div>
+      <div class="net-row">
+        <span class="net-name">Order #</span>
+        <span class="net-ip" id="orderNumber">--</span>
+      </div>
+      <div class="net-row">
+        <span class="net-name">Tailscale IP</span>
+        <span class="net-ip" id="tailscaleIp">--</span>
+      </div>
+      <div class="net-row">
+        <span class="net-name">Version</span>
+        <span class="net-ip" id="versionNum">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="page" id="page-controls">
+    <div class="glass-card">
+      <div class="card-label">Stream Control</div>
+      <div class="btn-row">
+        <button class="btn btn-start" onclick="streamAction('start')">▶ Start</button>
+        <button class="btn btn-stop" onclick="streamAction('stop')">⏹ Stop</button>
+      </div>
+      <button class="btn btn-ghost" onclick="streamAction('restart')">🔄 Restart Stream</button>
+      <button class="btn btn-ghost" style="margin-bottom:0" onclick="restartAll()">🔄 Restart All</button>
+    </div>
+
+    <div class="glass-card">
+      <div class="card-label">Resolution</div>
+      <div class="res-grid" style="margin-bottom:16px">
+        <button class="res-btn" onclick="selectRes('1080p',1920,1080,this)">1080p</button>
+        <button class="res-btn" onclick="selectRes('720p',1280,720,this)">720p</button>
+        <button class="res-btn" onclick="selectRes('480p',854,480,this)">480p</button>
+        <button class="res-btn" onclick="selectRes('360p',640,360,this)">360p</button>
+      </div>
+      <div class="card-label">Bitrate (kbps)</div>
+      <div class="slider-wrap">
+        <div class="slider-val" id="brDisplay">2500</div>
+        <div class="slider-sub">kbps</div>
+        <input class="slider" type="range" min="500" max="6000" step="100" value="2500" id="brSlider" oninput="updateBrSlider(this.value)">
+        <div style="display:flex;justify-content:space-between;margin-top:6px;">
+          <span style="font-size:11px;color:rgba(255,255,255,0.2);">500</span>
+          <span style="font-size:11px;color:rgba(255,255,255,0.2);">6000</span>
+        </div>
+      </div>
+      <button class="btn btn-apply" onclick="applyBitrate()">Apply Settings</button>
+      <button class="btn btn-ghost" style="margin-bottom:0" onclick="autoBitrate()">🟢 Auto Mode</button>
+    </div>
+
+    <div class="glass-card">
+      <div class="card-label">System</div>
+      <button class="btn btn-warn" style="margin-bottom:0" onclick="confirmReboot()">⚠️ Reboot Pi</button>
+    </div>
+  </div>
+
+  <!-- NETWORK -->
+  <div class="page" id="page-network">
+    <div class="glass-card">
+      <div class="card-label">WiFi Control</div>
+      <div class="btn-row" style="margin-bottom:0">
+        <button class="btn btn-start" onclick="wifiControl('on')">📶 WiFi On</button>
+        <button class="btn btn-ghost" onclick="wifiControl('off')">📴 WiFi Off</button>
+      </div>
+    </div>
+
+    <div class="glass-card">
+      <div class="card-label">Speed Test</div>
+      <button class="btn btn-ghost" style="margin-bottom:0" onclick="runSpeedtest()">🚀 Run Speed Test</button>
+      <div id="speedResults"></div>
+    </div>
+
+    <div class="glass-card">
+      <div class="card-label">WiFi Networks</div>
+      <button class="btn btn-ghost" style="margin-bottom:8px" onclick="scanNetworks()">🔍 Scan Networks</button>
+      <div id="networkList"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="page" id="page-settings">
+    <div class="glass-card">
+      <div class="card-label">Current Config</div>
+      <div class="cfg-row"><span class="cfg-key">Stream Key</span><span class="cfg-val" id="cfgKey">--</span></div>
+      <div class="cfg-row"><span class="cfg-key">SRTLA Server</span><span class="cfg-val" id="cfgServer">--</span></div>
+      <div class="cfg-row"><span class="cfg-key">SRTLA Port</span><span class="cfg-val" id="cfgPort">--</span></div>
+    </div>
+    <div class="glass-card">
+      <div class="card-label">Update Config</div>
+      <div class="setup-label">Stream Key</div>
+      <input class="input" type="text" id="settingsStreamKey" placeholder="live/stream/your-key" autocomplete="off" autocorrect="off" autocapitalize="none">
+      <div class="setup-label">SRTLA Server</div>
+      <input class="input" type="text" id="settingsSrtlaServer" placeholder="srt.ord.irl.ac" autocomplete="off">
+      <div class="setup-label">SRTLA Port</div>
+      <input class="input" type="text" id="settingsSrtlaPort" placeholder="5000" autocomplete="off">
+      <button class="btn btn-apply" style="margin-bottom:0" onclick="saveSettings()">💾 Save & Restart</button>
+    </div>
+  </div>
+
+    <div class="glass-card">
+      <div class="card-label">Change PIN</div>
+      <div class="setup-label">Current PIN</div>
+      <input class="input" type="password" id="currentPin" placeholder="Current PIN" maxlength="4" inputmode="numeric">
+      <div class="setup-label">New PIN</div>
+      <input class="input" type="password" id="newPin" placeholder="New PIN (4 digits)" maxlength="4" inputmode="numeric">
+      <div class="setup-label">Confirm New PIN</div>
+      <input class="input" type="password" id="confirmPin" placeholder="Confirm PIN" maxlength="4" inputmode="numeric">
+      <button class="btn btn-apply" style="margin-bottom:0" onclick="changePin()">🔒 Update PIN</button>
+    </div>
+  </div>
+  <!-- LOGS -->
+  <div class="page" id="page-logs">
+    <div class="glass-card">
+      <div class="card-label">Stream Logs</div>
+      <button class="btn btn-ghost" style="margin-bottom:12px" onclick="loadLogs()">🔄 Refresh Logs</button>
+      <div class="log-box" id="logBox">Press refresh to load logs...</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="wifiModal">
+  <div class="modal-content">
+    <div class="modal-title" id="modalTitle">Connect to WiFi</div>
+    <input class="input" type="password" id="wifiPassword" placeholder="WiFi Password">
+    <button class="btn btn-apply" onclick="connectWifi()">Connect</button>
+    <button class="btn btn-ghost" style="margin-bottom:0" onclick="closeModal()">Cancel</button>
+  </div>
+</div>
+
+<script>
+// Auth is enforced by the server (HttpOnly session cookie issued after a correct PIN).
+// Any 401 means the session is missing/expired -> show the PIN screen again.
+const _origFetch = window.fetch.bind(window);
+function showPinScreen() {
+  const s = document.getElementById('pinScreen');
+  if (s) { s.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
+}
+window.fetch = async (...args) => {
+  const r = await _origFetch(...args);
+  if (r.status === 401) showPinScreen();
+  return r;
+};
+let selectedRes=null,selectedW=null,selectedH=null,selectedBr=null;
+let pinEntry='';
+
+function pinPress(n) {
+  if(pinEntry.length>=4) return;
+  pinEntry+=n;
+  updatePinDots();
+  if(pinEntry.length===4) setTimeout(checkPin,100);
+}
+
+function pinDel() {
+  pinEntry=pinEntry.slice(0,-1);
+  updatePinDots();
+}
+
+function updatePinDots() {
+  for(let i=0;i<4;i++) {
+    document.getElementById('pd'+i).className='pin-dot'+(i<pinEntry.length?' filled':'');
+  }
+}
+
+async function checkPin() {
+  const r=await fetch('/api/pin/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:pinEntry})});
+  let d={}; try { d=await r.json(); } catch(e) {}
+  if(d.success) {
+    document.getElementById('pinScreen').style.display='none';
+    document.body.style.overflow='';
+    if(d.must_change) toast('⚠️ Please change the default PIN in Settings');
+    fetchStatus();
+  } else {
+    document.getElementById('pinError').textContent=d.error||'Incorrect PIN';
+    pinEntry='';
+    updatePinDots();
+    setTimeout(()=>document.getElementById('pinError').textContent='',3000);
+  }
+}
+
+async function changePin() {
+  const current=document.getElementById('currentPin').value;
+  const newp=document.getElementById('newPin').value;
+  const confirm=document.getElementById('confirmPin').value;
+  if(newp.length!==4||!/^\d+$/.test(newp)){toast('❌ PIN must be 4 digits');return;}
+  if(newp!==confirm){toast('❌ PINs do not match');return;}
+  const r=await fetch('/api/pin/change',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current_pin:current,new_pin:newp})});
+  const d=await r.json();
+  if(d.success){
+    toast('✅ PIN updated');
+    document.getElementById('currentPin').value='';
+    document.getElementById('newPin').value='';
+    document.getElementById('confirmPin').value='';
+  } else {
+    toast('❌ '+d.error);
+  }
+}
+
+document.body.style.overflow='hidden';
+_origFetch('/api/auth/status').then(r=>r.json()).then(d=>{
+  if(d.authed) {
+    document.getElementById('pinScreen').style.display='none';
+    document.body.style.overflow='';
+    fetchStatus();
+  }
+}).catch(()=>{});
+let connectingSsid=null;
+let hlsInstance=null;
+
+function showPage(name,e) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  if(e&&e.target) e.target.classList.add('active');
+  if(name==='logs') loadLogs();
+  if(name==='settings') loadConfig();
+}
+
+function toast(msg) {
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+function initHLSPlayer() {
+  const video = document.getElementById('hlsPlayer');
+  const overlay = document.getElementById('playerOverlay');
+  const hlsUrl = window.location.origin + '/hls/stream/index.m3u8';
+
+  if (hlsInstance) {
+    hlsInstance.destroy();
+    hlsInstance = null;
+  }
+
+  if (typeof Hls !== 'undefined' && Hls.isSupported()) {
+    const hls = new Hls({
+      liveSyncDurationCount: 2,
+      liveMaxLatencyDurationCount: 5,
+      enableWorker: true,
+      lowLatencyMode: false,
+    });
+    hlsInstance = hls;
+    hls.loadSource(hlsUrl);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      overlay.style.display = 'none';
+      video.play().catch(() => {});
+    });
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) {
+        overlay.style.display = 'flex';
+        overlay.querySelector('.player-overlay-text').textContent = 'Stream offline — retrying...';
+        setTimeout(initHLSPlayer, 5000);
+      }
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = hlsUrl;
+    video.addEventListener('loadedmetadata', () => {
+      overlay.style.display = 'none';
+      video.play().catch(() => {});
+    });
+    video.addEventListener('error', () => {
+      overlay.style.display = 'flex';
+      setTimeout(initHLSPlayer, 5000);
+    });
+  } else {
+    overlay.querySelector('.player-overlay-text').textContent = 'HLS not supported in this browser';
+  }
+}
+
+async function fetchStatus() {
+  try {
+    const r=await fetch('/api/status');
+    const d=await r.json();
+    const isLive=d.stream==='active';
+    const pill=document.getElementById('livePill');
+    const liveText=document.getElementById('liveText');
+    pill.className='live-pill'+(isLive?'':' offline');
+    liveText.textContent=isLive?'LIVE':'OFFLINE';
+    document.getElementById('uptime').textContent=d.uptime;
+    const ss=document.getElementById('streamStatus');
+    ss.textContent=d.stream; ss.className='stat-value '+(isLive?'good':'bad');
+    const sl=document.getElementById('srtlaStatus');
+    sl.textContent=d.srtla; sl.className='stat-value '+(d.srtla==='active'?'good':'bad');
+    const tempVal=parseFloat(d.temp);
+    const te=document.getElementById('temp');
+    te.textContent=d.temp; te.className='stat-value '+(tempVal>75?'bad':tempVal>65?'warn':'good');
+    document.getElementById('cpu').textContent=d.cpu+'%';
+    document.getElementById('wifiIp').textContent=d.wifi||'disconnected';
+    document.getElementById('wifiDot').className='net-dot '+(d.wifi?'on':'off');
+    document.getElementById('tetherIp').textContent=d.tether||'disconnected';
+    document.getElementById('tetherDot').className='net-dot '+(d.tether?'on':'off');
+    document.getElementById('modeInfo').textContent=d.override?'Manual override active':'Auto — based on connection';
+    if(document.getElementById('customerName')) document.getElementById('customerName').textContent=d.customer_name||'--';
+    if(document.getElementById('orderNumber')) document.getElementById('orderNumber').textContent=d.order_number||'--';
+    if(document.getElementById('tailscaleIp')) document.getElementById('tailscaleIp').textContent=d.tailscale_ip||'--';
+    if(document.getElementById('versionNum')) document.getElementById('versionNum').textContent=d.version||'--';
+    const banner=document.getElementById('streamBanner');
+    if(banner) banner.style.display=isLive?'none':'block';
+    if(!d.configured) document.getElementById('setupScreen').style.display='flex';
+  } catch(e) {
+    document.getElementById('liveText').textContent='NO CONNECTION';
+    document.getElementById('livePill').className='live-pill offline';
+  }
+}
+
+async function loadConfig() {
+  const r=await fetch('/api/config');
+  const d=await r.json();
+  document.getElementById('cfgKey').textContent=d.stream_key_masked;
+  document.getElementById('cfgServer').textContent=d.srtla_server||'not set';
+  document.getElementById('cfgPort').textContent=d.srtla_port||'not set';
+  document.getElementById('settingsSrtlaServer').value=d.srtla_server||'';
+  document.getElementById('settingsSrtlaPort').value=d.srtla_port||'5000';
+}
+
+async function saveSetup() {
+  const key=document.getElementById('setupStreamKey').value.trim();
+  const server=document.getElementById('setupSrtlaServer').value.trim();
+  const port=document.getElementById('setupSrtlaPort').value.trim()||'5000';
+  if(!key||!server){toast('⚠️ Fill in all fields');return;}
+  toast('⏳ Saving and starting...');
+  const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stream_key:key,srtla_server:server,srtla_port:port})});
+  const d=await r.json();
+  if(d.success){document.getElementById('setupScreen').style.display='none';toast('✅ Config saved!');fetchStatus();}
+  else toast('❌ '+(d.error||'Failed'));
+}
+
+async function saveSettings() {
+  const key=document.getElementById('settingsStreamKey').value.trim();
+  const server=document.getElementById('settingsSrtlaServer').value.trim();
+  const port=document.getElementById('settingsSrtlaPort').value.trim()||'5000';
+  if(!key||!server){toast('⚠️ Fill in all fields');return;}
+  toast('⏳ Saving...');
+  const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({stream_key:key,srtla_server:server,srtla_port:port})});
+  const d=await r.json();
+  if(d.success){toast('✅ Saved! Restarting...');loadConfig();fetchStatus();}
+  else toast('❌ '+(d.error||'Failed'));
+}
+
+async function streamAction(action) {
+  toast('⏳ '+action+'ing...');
+  const r=await fetch('/api/stream/'+action,{method:'POST'});
+  const d=await r.json();
+  toast(d.status==='active'?'✅ Stream active':'⏹ Stream '+d.status);
+  fetchStatus();
+}
+
+async function restartAll() {
+  toast('⏳ Restarting all...');
+  const r=await fetch('/api/restartall',{method:'POST'});
+  const d=await r.json();
+  toast('✅ Stream: '+d.stream+' | SRTLA: '+d.srtla);
+  fetchStatus();
+}
+
+function selectRes(label,w,h,el) {
+  selectedRes=label;selectedW=w;selectedH=h;
+  document.querySelectorAll('.res-btn').forEach(b=>b.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+function selectBr(kbps) {
+  selectedBr=kbps;
+}
+function updateBrSlider(val) {
+  selectedBr=parseInt(val);
+  document.getElementById('brDisplay').textContent=val;
+}
+// Init slider default
+selectedBr=2500;
+
+async function applyBitrate() {
+  if(!selectedRes||!selectedBr){toast('⚠️ Select resolution and bitrate first');return;}
+  toast('⏳ Applying '+selectedRes+' '+selectedBr+'kbps...');
+  const r=await fetch('/api/bitrate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bitrate:selectedBr*1000,width:selectedW,height:selectedH})});
+  toast('✅ Applied '+selectedRes+' at '+selectedBr+'kbps');
+  fetchStatus();
+}
+
+async function autoBitrate() {
+  toast('⏳ Switching to auto...');
+  await fetch('/api/bitrate/auto',{method:'POST'});
+  toast('✅ Auto mode active');
+  fetchStatus();
+}
+
+async function wifiControl(action) {
+  toast('⏳ Turning WiFi '+action+'...');
+  const r=await fetch('/api/wifi/'+action,{method:'POST'});
+  if(!r.ok){const d=await r.json();toast('❌ '+d.error);return;}
+  toast('✅ WiFi '+action);
+  fetchStatus();
+}
+
+async function runSpeedtest() {
+  document.getElementById('speedResults').innerHTML='<div class="loading"><span class="spinner"></span>Running speed test...</div>';
+  const r=await fetch('/api/speedtest');
+  const d=await r.json();
+  let html='';
+  for(const res of d.results){
+    if(res.error){html+=`<div class="speed-result"><div class="speed-label">${res.label}</div><div style="color:rgba(255,255,255,0.2);font-size:13px">Not available</div></div>`;}
+    else{html+=`<div class="speed-result"><div class="speed-label">${res.label}</div><div class="speed-row"><span class="speed-val down">↓ ${res.down}</span><span class="speed-val up">↑ ${res.up}</span></div></div>`;}
+  }
+  if(d.total_down>0){html+=`<div class="bonded"><div class="bonded-title">⚡ Bonded Total</div><div class="speed-row"><span class="speed-val down">↓ ${d.total_down} Mbit/s</span><span class="speed-val up">↑ ${d.total_up} Mbit/s</span></div></div>`;}
+  document.getElementById('speedResults').innerHTML=html;
+}
+
+async function scanNetworks() {
+  document.getElementById('networkList').innerHTML='<div class="loading"><span class="spinner"></span>Scanning...</div>';
+  const r=await fetch('/api/networks');
+  const nets=await r.json();
+  let html='';
+  for(const n of nets){
+    const lock=n.security!=='--'?'🔒':'🔓';
+    html+=`<div class="wifi-item" onclick="promptWifi('${n.ssid}','${n.security}')"><div><div class="wifi-name">${n.ssid}</div><div class="wifi-meta">${lock} ${n.signal}% signal</div></div><div>📶</div></div>`;
+  }
+  document.getElementById('networkList').innerHTML=html||'<div class="loading">No networks found</div>';
+}
+
+function promptWifi(ssid,security) {
+  connectingSsid=ssid;
+  if(security==='--'){connectWifi();return;}
+  document.getElementById('modalTitle').textContent='Connect to '+ssid;
+  document.getElementById('wifiPassword').value='';
+  document.getElementById('wifiModal').classList.add('show');
+}
+
+async function connectWifi() {
+  closeModal();
+  const password=document.getElementById('wifiPassword').value;
+  toast('⏳ Connecting to '+connectingSsid+'...');
+  const r=await fetch('/api/wifi/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:connectingSsid,password})});
+  const d=await r.json();
+  toast(d.connected?'✅ Connected: '+d.wifi:'❌ Failed to connect');
+  fetchStatus();
+}
+
+function closeModal(){document.getElementById('wifiModal').classList.remove('show');}
+
+async function loadLogs() {
+  document.getElementById('logBox').textContent='Loading...';
+  const r=await fetch('/api/logs');
+  const d=await r.json();
+  document.getElementById('logBox').textContent=d.logs;
+}
+
+async function confirmReboot() {
+  if(confirm('Reboot the Pi? You will lose connection for ~30 seconds.')){
+    toast('🔄 Rebooting...');
+    await fetch('/api/reboot',{method:'POST'});
+  }
+}
+
+let swReg = null;
+
+async function initPush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  swReg = await navigator.serviceWorker.ready;
+  const sub = await swReg.pushManager.getSubscription();
+  const btn = document.getElementById('notifBtn');
+  if (btn) btn.textContent = sub ? '🔕 Disable Notifications' : '🔔 Enable Notifications';
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  return new Uint8Array([...rawData].map(c => c.charCodeAt(0)));
+}
+
+async function toggleNotifications() {
+  const existing = await swReg.pushManager.getSubscription();
+  if (existing) {
+    await existing.unsubscribe();
+    await fetch('/api/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(existing.toJSON()) });
+    document.getElementById('notifBtn').textContent = '🔔 Enable Notifications';
+    toast('🔕 Notifications disabled');
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') { toast('❌ Permission denied'); return; }
+  const r = await fetch('/api/vapid-public-key');
+  const { key } = await r.json();
+  const keyBytes = urlBase64ToUint8Array(key);
+  const sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
+  await fetch('/api/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
+  document.getElementById('notifBtn').textContent = '🔕 Disable Notifications';
+  toast('✅ Notifications enabled!');
+  await fetch('/api/push/test', { method: 'POST' });
+}
+
+if('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').then(r => {
+    swReg = r;
+    initPush();
+  }).catch(e => console.error('SW failed', e));
+}
+
+initHLSPlayer();
+fetchStatus();
+setInterval(fetchStatus, 5000);
+</script>
+</body>
+</html>

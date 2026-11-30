@@ -1,0 +1,10 @@
+[Unit]
+Description=IRL Routing Manager
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/routing-manager.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

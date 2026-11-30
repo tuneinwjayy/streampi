@@ -1,0 +1,10 @@
+[Unit]
+Description=SRTLA Network Monitor
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/srtla-monitor.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
