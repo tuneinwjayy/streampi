@@ -1,0 +1,36 @@
+StreamPi - Proprietary Software License
+
+Copyright (c) 2026 [YOUR NAME OR COMPANY]. All rights reserved.
+
+This repository is made publicly viewable so that StreamPi devices can
+download updates and so that customers can read the code running on their own
+hardware. Being able to view or download this code does not grant you a
+license to use it beyond what is stated below.
+
+You may:
+  - View and read the source code.
+  - Use the software on a StreamPi device that you purchased, for your own
+    personal streaming.
+  - Modify the software on your own purchased device for your own use.
+
+You may not, without prior written permission from the copyright holder:
+  - Copy, redistribute, publish, or sublicense this software or any part of it.
+  - Sell, rent, or offer the software, or products or services based on it, to
+    others.
+  - Use the software, or any substantial part of it, in a competing product or
+    service.
+  - Remove or alter this notice.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+Third-party components
+----------------------
+This license applies only to the code written for StreamPi. Third-party
+software that is included or installed by the setup scripts (for example the
+srtla_send binary, MediaMTX, GStreamer, Tailscale, Flask and other Python
+packages) belongs to its respective authors and is covered by its own license,
+which is not changed by this file.
